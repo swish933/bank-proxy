@@ -22,12 +22,12 @@ app.use(
 app.use(pinoHttp({ logger }));
 
 // Health check
-app.get("/", (req, res) => {
+app.get("/", (_, res) => {
 	res.json({ status: "ok", message: "Bank proxy is running." });
 });
 
 // GET /api/banks — fetch list of banks
-app.get("/api/banks", async (req, res) => {
+app.get("/api/banks", async (_, res) => {
 	try {
 		const response = await fetch(`${BASE_URL}/getAllBanks`, {
 			method: "GET",
