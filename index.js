@@ -4,7 +4,7 @@ import "dotenv/config";
 import { buildPdfHtml, renderPDF } from "./lib/template.js";
 import { prependBrandPage } from "./lib/prependBrandPage.js";
 import logger from "./logger.js";
-import { transporter } from "./lib/mailTransport.js";
+// import { transporter } from "./lib/mailTransport.js";
 import pinoHttp from "pino-http";
 
 const app = express();
@@ -127,58 +127,58 @@ app.post("/api/generate-pdf", json({ limit: "50mb" }), async (req, res) => {
  * Body: application/json with clientName, clientEmail, and formState (as JSON string)
  * Generates the PDF server-side and emails it
  */
-app.post("/api/send-application", json({ limit: "50mb" }), async (req, res) => {
-	try {
-		const { clientName, clientEmail, formState: formStateJson } = req.body;
+// app.post("/api/send-application", json({ limit: "50mb" }), async (req, res) => {
+// 	try {
+// 		const { clientName, clientEmail, formState: formStateJson } = req.body;
 
-		if (!formStateJson) {
-			logger.warn("Missing formState in request body");
-			return res.status(400).json({ error: "formState JSON is required" });
-		}
+// 		if (!formStateJson) {
+// 			logger.warn("Missing formState in request body");
+// 			return res.status(400).json({ error: "formState JSON is required" });
+// 		}
 
-		const formState = JSON.parse(formStateJson);
-		const html = buildPdfHtml(formState);
-		const pdfBuffer = await renderPDF(html);
-		const finalPdf = await prependBrandPage(pdfBuffer);
+// 		const formState = JSON.parse(formStateJson);
+// 		const html = buildPdfHtml(formState);
+// 		const pdfBuffer = await renderPDF(html);
+// 		const finalPdf = await prependBrandPage(pdfBuffer);
 
-		logger.info({ sizeBytes: finalPdf.length }, "PDF generated");
+// 		logger.info({ sizeBytes: finalPdf.length }, "PDF generated");
 
-		const lastName = formState.last_name || "Manifest";
-		const filename = `NSL_Onboarding_Brief_${lastName}.pdf`;
+// 		const lastName = formState.last_name || "Manifest";
+// 		const filename = `NSL_Onboarding_Brief_${lastName}.pdf`;
 
-		res.json({ ok: true, filename });
+// 		res.json({ ok: true, filename });
 
-		// Send the email
-		await transporter
-			.sendMail({
-				from: '"NSL Onboarding" <stockmarket@nslng.com>',
-				to: toEmail,
-				subject: `New Account Application: ${clientName}`,
-				text: `A new application has been submitted by ${clientName} (${clientEmail}). Please find the brief attached.`,
-				attachments: [
-					{
-						filename,
-						content: finalPdf,
-						contentType: "application/pdf",
-					},
-				],
-			})
-			.then((info) => {
-				logger.info(
-					{ messageId: info.messageId, response: info.response },
-					"Mail sent",
-				);
-			})
-			.catch((err) => {
-				logger.error({ err }, "Mail error");
-			});
-	} catch (err) {
-		logger.error({ err }, "send-application failed");
-		res
-			.status(500)
-			.json({ error: "Application submission failed", detail: err.message });
-	}
-});
+// 		// Send the email
+// 		await transporter
+// 			.sendMail({
+// 				from: '"NSL Onboarding" <stockmarket@nslng.com>',
+// 				to: toEmail,
+// 				subject: `New Account Application: ${clientName}`,
+// 				text: `A new application has been submitted by ${clientName} (${clientEmail}). Please find the brief attached.`,
+// 				attachments: [
+// 					{
+// 						filename,
+// 						content: finalPdf,
+// 						contentType: "application/pdf",
+// 					},
+// 				],
+// 			})
+// 			.then((info) => {
+// 				logger.info(
+// 					{ messageId: info.messageId, response: info.response },
+// 					"Mail sent",
+// 				);
+// 			})
+// 			.catch((err) => {
+// 				logger.error({ err }, "Mail error");
+// 			});
+// 	} catch (err) {
+// 		logger.error({ err }, "send-application failed");
+// 		res
+// 			.status(500)
+// 			.json({ error: "Application submission failed", detail: err.message });
+// 	}
+// });
 
 // 404 fallback
 app.use((req, res) => {
