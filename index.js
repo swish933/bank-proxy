@@ -3,6 +3,7 @@ import cors from "cors";
 import "dotenv/config";
 import { buildPdfHtml, renderPDF } from "./lib/template.js";
 import { prependBrandPage } from "./lib/prependBrandPage.js";
+import { rasterizePdfFieldsInFormState } from "./lib/prepareFormAssets.js";
 import logger from "./logger.js";
 // import { transporter } from "./lib/mailTransport.js";
 import pinoHttp from "pino-http";
@@ -100,6 +101,8 @@ app.post("/api/generate-pdf", json({ limit: "50mb" }), async (req, res) => {
 		if (!formState) {
 			return res.status(400).json({ error: "formState is required" });
 		}
+
+		await rasterizePdfFieldsInFormState(formState);
 
 		const html = buildPdfHtml(formState);
 		const pdfBuffer = await renderPDF(html);
