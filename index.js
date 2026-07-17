@@ -2,8 +2,12 @@ import express, { json } from "express";
 import cors from "cors";
 import "dotenv/config";
 import { buildPdfHtml, renderPDF } from "./lib/template.js";
+import { buildCorporatePdfHtml } from "./lib/corporateTemplate.js";
 import { prependBrandPage } from "./lib/prependBrandPage.js";
-import { rasterizePdfFieldsInFormState } from "./lib/prepareFormAssets.js";
+import {
+	rasterizePdfFieldsInFormState,
+	rasterizeCorporatePdfFieldsInFormState,
+} from "./lib/prepareFormAssets.js";
 import logger from "./logger.js";
 // import { transporter } from "./lib/mailTransport.js";
 import pinoHttp from "pino-http";
@@ -124,6 +128,46 @@ app.post("/api/generate-pdf", json({ limit: "50mb" }), async (req, res) => {
 			.json({ error: "PDF generation failed", detail: err.message });
 	}
 });
+
+/**
+ * POST /api/generate-pdf/corporate
+ * Body: JSON formState object for the corporate account opening form
+ * (images as base64 data URIs)
+ * Returns: PDF binary with appropriate headers
+ */
+app.post(
+	"/api/generate-pdf/corporate",
+	json({ limit: "50mb" }),
+	async (req, res) => {
+		try {
+			const formState = req.body;
+			if (!formState) {
+				return res.status(400).json({ error: "formState is required" });
+			}
+
+			await rasterizeCorporatePdfFieldsInFormState(formState);
+
+			const html = buildCorporatePdfHtml(formState);
+			const pdfBuffer = await renderPDF(html);
+			const finalPdf = await prependBrandPage(pdfBuffer, "corporate");
+
+			const companyName = formState.account_name || "Manifest";
+			const filename = `NSL_Corporate_Onboarding_Brief_${companyName}.pdf`;
+
+			res.set({
+				"Content-Type": "application/pdf",
+				"Content-Disposition": `attachment; filename="${filename}"`,
+				"Content-Length": finalPdf.length,
+			});
+			res.send(finalPdf);
+		} catch (err) {
+			console.error("Corporate PDF generation error:", err);
+			res
+				.status(500)
+				.json({ error: "PDF generation failed", detail: err.message });
+		}
+	},
+);
 
 /**
  * POST /api/send-application
