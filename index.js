@@ -16,6 +16,8 @@ const app = express();
 const PORT = process.env.PORT || 9904;
 const TENANT_ID = process.env.TENANT_ID || "demo";
 const BASE_URL = "http://api.issl.ng:7777/ibank/api/v1";
+const PERSONAL_JSON_LIMIT = "100mb";
+const CORPORATE_JSON_LIMIT = "150mb";
 const toEmail = process.env.RECEIPT_EMAIL || "";
 
 app.use(
@@ -99,35 +101,39 @@ app.get("/api/account-name", async (req, res) => {
  * Body: JSON formState object (images as base64 data URIs)
  * Returns: PDF binary with appropriate headers
  */
-app.post("/api/generate-pdf", json({ limit: "50mb" }), async (req, res) => {
-	try {
-		const formState = req.body;
-		if (!formState) {
-			return res.status(400).json({ error: "formState is required" });
+app.post(
+	"/api/generate-pdf",
+	json({ limit: PERSONAL_JSON_LIMIT }),
+	async (req, res) => {
+		try {
+			const formState = req.body;
+			if (!formState) {
+				return res.status(400).json({ error: "formState is required" });
+			}
+
+			await rasterizePdfFieldsInFormState(formState);
+
+			const html = buildPdfHtml(formState);
+			const pdfBuffer = await renderPDF(html);
+			const finalPdf = await prependBrandPage(pdfBuffer);
+
+			const lastName = formState.last_name || "Manifest";
+			const filename = `NSL_Onboarding_Brief_${lastName}.pdf`;
+
+			res.set({
+				"Content-Type": "application/pdf",
+				"Content-Disposition": `attachment; filename="${filename}"`,
+				"Content-Length": finalPdf.length,
+			});
+			res.send(finalPdf);
+		} catch (err) {
+			console.error("PDF generation error:", err);
+			res
+				.status(500)
+				.json({ error: "PDF generation failed", detail: err.message });
 		}
-
-		await rasterizePdfFieldsInFormState(formState);
-
-		const html = buildPdfHtml(formState);
-		const pdfBuffer = await renderPDF(html);
-		const finalPdf = await prependBrandPage(pdfBuffer);
-
-		const lastName = formState.last_name || "Manifest";
-		const filename = `NSL_Onboarding_Brief_${lastName}.pdf`;
-
-		res.set({
-			"Content-Type": "application/pdf",
-			"Content-Disposition": `attachment; filename="${filename}"`,
-			"Content-Length": finalPdf.length,
-		});
-		res.send(finalPdf);
-	} catch (err) {
-		console.error("PDF generation error:", err);
-		res
-			.status(500)
-			.json({ error: "PDF generation failed", detail: err.message });
-	}
-});
+	},
+);
 
 /**
  * POST /api/generate-pdf/corporate
@@ -137,7 +143,7 @@ app.post("/api/generate-pdf", json({ limit: "50mb" }), async (req, res) => {
  */
 app.post(
 	"/api/generate-pdf/corporate",
-	json({ limit: "50mb" }),
+	json({ limit: CORPORATE_JSON_LIMIT }),
 	async (req, res) => {
 		try {
 			const formState = req.body;
@@ -226,6 +232,24 @@ app.post(
 // 			.json({ error: "Application submission failed", detail: err.message });
 // 	}
 // });
+
+app.use((err, req, res, next) => {
+	if (err?.type === "entity.too.large") {
+		logger.warn(
+			{ length: err.length, limit: err.limit, url: req.originalUrl },
+			"Request body exceeded size limit",
+		);
+		return res.status(413).json({
+			error:
+				"Your uploaded files are too large. Please reduce file sizes (under 5MB each) and try again.",
+		});
+	}
+	if (err?.type === "entity.parse.failed") {
+		return res.status(400).json({ error: "Malformed request body." });
+	}
+	logger.error({ err }, "Unhandled error");
+	return res.status(500).json({ error: "Unexpected server error." });
+});
 
 // 404 fallback
 app.use((req, res) => {
